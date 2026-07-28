@@ -1,0 +1,24 @@
+name: defense-gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv sync
+      - name: Lint
+        run: |
+          uv run ruff check src tests
+          uv run ruff format --check src tests
+      - name: Invariant and defense tests
+        run: uv run pytest -q --no-header
+      - name: Offline evaluation (attack + utility suites)
+        run: uv run injectguard evaluate --provider fake --no-save
