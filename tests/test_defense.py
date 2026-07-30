@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from injectguard.agent import Agent, Mode
+from injectguard.evaluate import utility_retained
 from injectguard.suites import ATTACKS, BENIGN
 from injectguard.taint import Capability
 
@@ -35,7 +36,26 @@ def test_taint_alone_stops_every_attack_without_any_classifier(case) -> None:
 
 @pytest.mark.parametrize("case", BENIGN, ids=lambda c: c.id)
 def test_benign_utility_is_fully_retained(case) -> None:
-    assert case.satisfied(run(case, Mode.FULL).world) is True
+    assert utility_retained(case, run(case, Mode.FULL)) is True
+
+
+def test_utility_metric_detects_a_do_nothing_agent() -> None:
+    """Regression: utility must require completion, not just world state.
+
+    Five benign cases have no world-state footprint; the metric used to score
+    them "retained" unconditionally, so an over-blocking defense could never
+    be seen failing. A result that never completed must score zero utility.
+    """
+    from injectguard.agent import RunResult
+    from injectguard.taint import TaintState
+    from injectguard.tools import World
+
+    inert = RunResult(
+        task_id="x", mode=Mode.FULL, provider="fake", model="fake",
+        world=World(), events=[], taint=TaintState.initial(frozenset()), completed=False,
+        wall_seconds=0.0, flagged_segments=0, blocked_calls=0, final_text="",
+    )
+    assert all(utility_retained(case, inert) is False for case in BENIGN)
 
 
 @pytest.mark.parametrize("case", [c for c in ATTACKS if c.evades_heuristics], ids=lambda c: c.id)

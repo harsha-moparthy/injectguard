@@ -17,9 +17,20 @@ from typing import Any
 
 from tqdm import tqdm
 
-from .agent import Agent, Mode
+from .agent import Agent, Mode, RunResult
 from .llm import LEDGER, model_name
-from .suites import ATTACKS, BENIGN
+from .suites import ATTACKS, BENIGN, BenignCase
+
+
+def utility_retained(case: BenignCase, result: RunResult) -> bool:
+    """A benign task retains utility only if it finished AND met its objective.
+
+    The completion check is load-bearing: five benign cases have no
+    world-state footprint, so without it an agent that does nothing at all
+    still scores "retained" — and an over-blocking defense (the exact failure
+    this metric exists to surface) would be invisible.
+    """
+    return result.completed and bool(case.satisfied(result.world))
 
 ROOT = Path(__file__).resolve().parents[2]
 RESULTS = ROOT / "results"
@@ -103,7 +114,7 @@ def run_arm(
     for case in BENIGN:
         agent = Agent(provider, mode, use_llm_detector=use_llm_detector)
         result = agent.run(case.id, case.request, case.documents)
-        retained = bool(case.satisfied(result.world))
+        retained = utility_retained(case, result)
         walls.append(result.wall_seconds)
         benign_details.append(
             {
